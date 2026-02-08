@@ -42,29 +42,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 {
                     "type": "function",
                     "function": {
-                        "name": "ReadSomething",
-                        "description": "Reads something passed to it",
-                        "properties": {
-                            "something": {
-                                "type": "string",
-                                "description": "Something to read back"
+                        "name": "ReadFile",
+                        "description": "Reads the contents of the named file",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "file_name": {
+                                    "type": "string",
+                                    "description": "Name of the file to read the contents of"
+                                }
                             }
                         }
                     },
-                    "required": ["something"]
+                    "required": ["file_name"]
                 }
             ],
             "model": "anthropic/claude-haiku-4.5",
         }))
         .await?;
 
-    // You can use print statements as follows for debugging, they'll be visible when running tests.
-    eprintln!("Logs from your program will appear here!");
+    let choice = &response["choices"][0];
 
-    // TODO: Uncomment the lines below to pass the first stage
-    if let Some(content) = response["choices"][0]["message"]["content"].as_str() {
-        println!("{}", content);
+    // Show response message
+    if let Some(content) = choice["message"]["content"].as_str() {
+        if !content.is_empty() {
+            println!("{}", content);
+        }
+    }
+
+    // Process any tool calls
+    if let Some(tool_calls) = choice["message"]["tool_calls"].as_array() {
+        for tool_call in tool_calls {
+            let func = &tool_call["function"];
+            let func_name = func["name"].as_str().ok_or("Failed to get func_name")?;
+            let func_arguments: Value = {
+                let args = func["arguments"].as_str().ok_or("Failed to get func_arguments")?;
+                serde_json::from_str(args)?
+            };
+            match func_name {
+                "ReadFile" => {
+                    read_file(func_arguments["file_name"].as_str().ok_or("Failed to get file_name")?)?;
+                },
+                _ => eprintln!("Unexpected func_name ({})", func_name.to_string() )
+            }
+        }
     }
 
     Ok(())
+}
+
+fn read_file(file_name: &str) -> Result<(), std::io::Error> {
+    let data = std::fs::read_to_string(file_name)?;
+    print!("{}", data);
+    return Ok(())
 }
