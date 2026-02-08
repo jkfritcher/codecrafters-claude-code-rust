@@ -38,6 +38,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "content": args.prompt
                 }
             ],
+            "tools": [
+                {
+                    "type": "function",
+                    "function": {
+                        "name": "ReadSomething",
+                        "description": "Reads something passed to it",
+                        "properties": {
+                            "something": {
+                                "type": "string",
+                                "description": "Something to read back"
+                            }
+                        }
+                    },
+                    "required": ["something"]
+                }
+            ],
             "model": "anthropic/claude-haiku-4.5",
         }))
         .await?;
