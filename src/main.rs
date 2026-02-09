@@ -2,7 +2,7 @@ use async_openai::{Client, config::OpenAIConfig};
 use clap::Parser;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{env, process};
+use std::{env, fs::OpenOptions, io::Write, process};
 
 #[derive(Parser)]
 #[command(author, version, about)]
@@ -75,6 +75,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "required": ["file_name"]
         })
     );
+    request.tools.push(
+        json!({
+            "type": "function",
+            "function": {
+                "name": "WriteFile",
+                "description": "Writes the provided content into the named file",
+                "parameters": {
+                    "type": "object",
+                    "required": ["file_name", "content"],
+                    "properties": {
+                        "file_name": {
+                            "type": "string",
+                            "description": "Name of the file to write to"
+                        },
+                        "content": {
+                            "type": "string",
+                            "description": "The content to write to the file"
+                        }
+                    }
+                }
+            },
+        })
+    );
 
     loop {
         #[allow(unused_variables)]
@@ -110,15 +133,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let args = func["arguments"].as_str().ok_or("Failed to get func_arguments")?;
                         serde_json::from_str(args)?
                     };
+                    let tool_call_id = tool_call["id"].as_str().ok_or("Failed to retreieve tool_call_id")?;
                     match func_name {
                         "ReadFile" => {
-                            let data = read_file(func_arguments["file_name"].as_str().ok_or("Failed to get file_name")?)?;
-                            let tool_call_id = tool_call["id"].as_str().ok_or("Failed to retreieve tool_call_id")?;
+                            let file_name = func_arguments["file_name"].as_str().ok_or("Failed to get file_name")?;
+                            let data = read_file(file_name)?;
                             request.messages.push(
                                 json!({
                                     "role": "tool",
                                     "tool_call_id": tool_call_id,
                                     "content": &data
+                                })
+                            );
+                        },
+                        "WriteFile" => {
+                            let file_name = func_arguments["file_name"].as_str().ok_or("Failed to get file_name")?;
+                            let content = func_arguments["content"].as_str().ok_or("Failed to get file_name")?;
+                            write_file(file_name, content)?;
+                            request.messages.push(
+                                json!({
+                                    "role": "tool",
+                                    "tool_call_id": tool_call_id,
+                                    "content": ""
                                 })
                             );
                         },
@@ -135,5 +171,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn read_file(file_name: &str) -> Result<String, std::io::Error> {
     let data = std::fs::read_to_string(file_name)?;
-    return Ok(data)
+    Ok(data)
+}
+
+fn write_file(file_name: &str, data: &str) -> Result<(), std::io::Error> {
+    let mut file = OpenOptions::new()
+                            .create(true)
+                            .truncate(true)
+                            .write(true)
+                            .open(file_name)?;
+    file.write(data.as_bytes())?;
+
+    Ok(())
 }
