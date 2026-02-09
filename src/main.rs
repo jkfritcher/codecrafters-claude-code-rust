@@ -98,12 +98,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         })
     );
+    request.tools.push(
+        json!({
+            "type": "function",
+            "function": {
+                "name": "ShellCmd",
+                "description": "Executes the specified command in a shell",
+                "parameters": {
+                    "type": "object",
+                    "required": ["command"],
+                    "properties": {
+                        "command": {
+                            "type": "string",
+                            "description": "The command to execute"
+                        }
+                    }
+                }
+            },
+        })
+    );
 
     loop {
+        let request_json = serde_json::to_value(&request)?;
+        //eprintln!("request = {}", request_json);
         #[allow(unused_variables)]
         let response: Value = client
             .chat()
-            .create_byot(serde_json::to_value(&request)?)
+            .create_byot(&request_json)
             .await?;
         //eprintln!("response = {}", response);
         let choice = &response["choices"][0];
@@ -158,6 +179,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 })
                             );
                         },
+                        "ShellCmd" => {
+                            let cmd = func_arguments["command"].as_str().ok_or("Failed to get shell command")?;
+                            let output = exec_shell_cmd(cmd)?;
+                            request.messages.push(
+                                json!({
+                                    "role": "tool",
+                                    "tool_call_id": tool_call_id,
+                                    "content": &output
+                                })
+                            );
+                        },
                         _ => eprintln!("Unexpected func_name ({})", func_name.to_string() )
                     }
                 }
@@ -181,6 +213,11 @@ fn write_file(file_name: &str, data: &str) -> Result<(), std::io::Error> {
                             .write(true)
                             .open(file_name)?;
     file.write(data.as_bytes())?;
-
     Ok(())
+}
+
+fn exec_shell_cmd(cmd: &str) -> Result<String, std::io::Error> {
+    let output = process::Command::new("bash").arg("-c").arg(cmd).output()?;
+    let text = String::from_utf8(output.stdout).expect("UTF-8 validation");
+    Ok(text)
 }
