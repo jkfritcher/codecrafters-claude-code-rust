@@ -70,7 +70,6 @@ async fn main() -> Result<()> {
     let config = OpenAIConfig::new()
         .with_api_base(base_url)
         .with_api_key(api_key);
-
     let client = Client::with_config(config);
 
     run_agent_loop(&client, args.prompt, args.model).await?;
